@@ -4,7 +4,7 @@
 <title>Painel deepdarkCTI</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600;700&display=swap">
 <style>
-:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+:root{color-scheme:light dark;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
 --bg:#eceff3;--panel:#f8f9fb;--ink:#18212c;--mute:#5d6b7b;--line:#d5dbe3;--on:#0e7c7b;--off:#b5503f;--seiz:#6b4fa0;--unk:#9aa5b1;--sel:#dfe7f0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10161d;--panel:#18202a;--ink:#e3e8ee;--mute:#92a0b0;--line:#2a3441;--on:#3fc1bd;--off:#e0806e;--seiz:#a98ee0;--unk:#6b7886;--sel:#222d3a}}
 :root[data-theme="dark"]{--bg:#10161d;--panel:#18202a;--ink:#e3e8ee;--mute:#92a0b0;--line:#2a3441;--on:#3fc1bd;--off:#e0806e;--seiz:#a98ee0;--unk:#6b7886;--sel:#222d3a}
@@ -51,12 +51,24 @@ td.u{word-break:break-all;color:var(--mute);font-size:13px;max-width:380px}
 .more{margin:12px;padding:9px 16px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;cursor:pointer}
 .empty{padding:28px;color:var(--mute)}
 .note{color:var(--mute);font-size:13px;padding:0 4px}
+.tg{border:1px solid var(--line);background:var(--panel);color:var(--ink);border-radius:7px;padding:7px 12px;font:inherit;cursor:pointer}
+.ovw{padding:6px clamp(16px,4vw,48px) 0}.ovw .bar{height:10px}
+.warn{margin:8px clamp(16px,4vw,48px) 0;padding:8px 12px;border:1px solid var(--off);border-radius:7px;color:var(--off)}
+.pc{font-size:12.5px;color:var(--mute)}
+th[data-k]{cursor:pointer;user-select:none}th[data-k]:hover{color:var(--ink)}
+th[aria-sort=ascending]::after{content:" ↑"}th[aria-sort=descending]::after{content:" ↓"}
+.nw{margin-left:8px;font-size:11.5px;font-weight:600;color:var(--on);border:1px solid var(--on);border-radius:5px;padding:0 5px}
+:root[data-theme="dark"]{color-scheme:dark}:root[data-theme="light"]{color-scheme:light}
+.commits{scrollbar-width:thin}
 </style></head><body>
 <header>
  <div><h1>Painel deepdarkCTI</h1>
  <p class="sub">Fontes de inteligência de ameaças do repositório fastfire/deepdarkCTI, organizadas por categoria e status. Atualizado em <span id="gen"></span>.</p></div>
+ <button class="tg" id="th" type="button">Alternar tema</button>
  <div class="totals" id="totals"></div>
 </header>
+<div class="ovw"><div class="bar" id="ov" role="img" aria-label="Distribuição geral de status"></div></div>
+<p class="warn" id="stale" hidden></p>
 <main>
  <aside class="panel rail"><h2>Categorias</h2><div id="cats"></div>
   <div class="legend"><span><i style="background:var(--on)"></i>Online</span><span><i style="background:var(--off)"></i>Offline</span><span><i style="background:var(--seiz)"></i>Apreendido</span><span><i style="background:var(--unk)"></i>Sem status</span></div></aside>
@@ -67,8 +79,8 @@ td.u{word-break:break-all;color:var(--mute);font-size:13px;max-width:380px}
    <ul class="commits" id="changes" style="padding:0 10px;max-height:240px"></ul></section>
   <section class="panel">
    <div class="tools"><input id="q" type="search" placeholder="Buscar por nome ou URL" aria-label="Buscar">
-    <select id="st" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="on">Online</option><option value="off">Offline</option><option value="seiz">Apreendido</option><option value="unk">Sem status</option></select></div>
-   <div class="tw"><table><thead><tr><th>Nome</th><th>Categoria</th><th>Status</th><th>Endereço (desarmado)</th></tr></thead><tbody id="rows"></tbody></table></div>
+    <select id="st" aria-label="Filtrar por status"><option value="">Todos os status</option><option value="on">Online</option><option value="off">Offline</option><option value="seiz">Apreendido</option><option value="unk">Sem status</option></select><button id="csv" class="more" type="button" style="margin:0">Exportar CSV</button></div>
+   <div class="tw"><table><thead><tr><th data-k="name" tabindex="0">Nome</th><th data-k="cat" tabindex="0">Categoria</th><th data-k="s" tabindex="0">Status</th><th>Endereço (desarmado)</th></tr></thead><tbody id="rows"></tbody></table></div>
    <div id="foot"></div></section>
   <p class="note">Endereços aparecem desarmados (hxxp, [.]) e não são links clicáveis. Use o botão Copiar só em ambiente isolado e nunca abra fontes .onion ou Telegram no seu sistema principal.</p>
  </div>
@@ -88,11 +100,14 @@ function counts(list){const c={on:0,off:0,seiz:0,unk:0};list.forEach(i=>c[i.s]++
 const tc=counts(D.items);
 $("totals").innerHTML=[["Fontes",D.items.length],["Online",tc.on],["Offline",tc.off],["Apreendidas",tc.seiz]].map(([a,b])=>`<div><b>${fmt(b)}</b><span>${a}</span></div>`).join("");
 const cats=[...new Set(D.items.map(i=>i.cat))].map(c=>({c,l:D.items.filter(i=>i.cat===c)})).sort((a,b)=>b.l.length-a.l.length);
+let sk="",sd=1;
+const fresh=new Set(D.changes.filter(c=>c.type==="new"&&Date.now()-new Date(c.t)<6048e5).map(c=>c.cat+"|"+c.name));
+{const h=decodeURIComponent(location.hash.slice(1));if(cats.some(x=>x.c===h))cat=h}
 function renderCats(){
  const all=`<button class="cat" aria-pressed="${cat===""}" data-c=""><div class="r"><span>Todas</span><span class="n">${fmt(D.items.length)}</span></div></button>`;
  $("cats").innerHTML=all+cats.map(({c,l})=>{const k=counts(l),t=l.length;
-  return `<button class="cat" aria-pressed="${cat===c}" data-c="${c}"><div class="r"><span>${cn(c)}</span><span class="n">${fmt(t)}</span></div><div class="bar">${["on","off","seiz","unk"].map(x=>`<i style="width:${k[x]/t*100}%;background:var(--${x==="unk"?"unk":x})"></i>`).join("")}</div></button>`}).join("");
- $("cats").querySelectorAll(".cat").forEach(b=>b.onclick=()=>{cat=b.dataset.c;page=1;renderCats();renderRows()});
+  return `<button class="cat" title="${k.on} online · ${k.off} offline · ${k.seiz} apreendidas · ${k.unk} sem status" aria-pressed="${cat===c}" data-c="${c}"><div class="r"><span>${cn(c)}</span><span class="n">${fmt(t)}</span></div>${k.on+k.off+k.seiz?`<div class="pc">${Math.round(k.on/t*100)}% online</div>`:""}<div class="bar">${["on","off","seiz","unk"].map(x=>`<i style="width:${k[x]/t*100}%;background:var(--${x==="unk"?"unk":x})"></i>`).join("")}</div></button>`}).join("");
+ $("cats").querySelectorAll(".cat").forEach(b=>b.onclick=()=>{cat=b.dataset.c;page=1;history.replaceState(null,"",cat?"#"+cat:location.pathname+location.search);renderCats();renderRows()});
 }
 function renderFeed(){
  $("commits").innerHTML=D.commits.slice(0,30).map(c=>`<li><time>${new Date(c.date).toLocaleDateString("pt-BR",{day:"2-digit",month:"short"})}</time><span></span></li>`).join("");
@@ -112,12 +127,14 @@ function renderChanges(){
   li.append(tm,sp);ul.appendChild(li)});
 }
 function filtered(){const q=$("q").value.trim().toLowerCase(),s=$("st").value;
- return D.items.filter(i=>(!cat||i.cat===cat)&&(!s||i.s===s)&&(!q||i.name.toLowerCase().includes(q)||i.url.toLowerCase().includes(q)))}
+ const l=D.items.filter(i=>(!cat||i.cat===cat)&&(!s||i.s===s)&&(!q||i.name.toLowerCase().includes(q)||i.url.toLowerCase().includes(q)));
+ if(sk){const o=["on","off","seiz","unk"],v=i=>sk==="s"?o.indexOf(i.s):String(i[sk]).toLowerCase();l.sort((a,b)=>(v(a)>v(b)?1:v(a)<v(b)?-1:0)*sd)}
+ return l}
 function renderRows(){
  const l=filtered(),shown=l.slice(0,page*PS),tb=$("rows");tb.textContent="";
  shown.forEach(i=>{const tr=document.createElement("tr");
   const td=(t)=>{const e=document.createElement("td");if(t!=null)e.textContent=t;tr.appendChild(e);return e};
-  td(i.name);td(cn(i.cat));
+  const nc=td(i.name);if(fresh.has(i.cat+"|"+i.name)){const b=document.createElement("span");b.className="nw";b.textContent="novo";nc.append(b)}td(cn(i.cat));
   const s=td();s.innerHTML=`<span class="pill"><i style="background:var(--${i.s})"></i>${L[i.s]}</span>`;
   const u=td(defang(i.url));u.className="u";
   if(i.url){const b=document.createElement("button");b.className="cp";b.textContent="Copiar";b.onclick=()=>{navigator.clipboard&&navigator.clipboard.writeText(i.url).then(()=>{b.textContent="Copiado";setTimeout(()=>b.textContent="Copiar",1200)}).catch(()=>{})};u.appendChild(b)}
@@ -128,6 +145,13 @@ function renderRows(){
  if(shown.length<l.length){const b=document.createElement("button");b.className="more";b.textContent="Mostrar mais";b.onclick=()=>{page++;renderRows()};$("foot").appendChild(b)}
 }
 $("q").oninput=()=>{page=1;renderRows()};$("st").onchange=()=>{page=1;renderRows()};
+document.querySelectorAll("th[data-k]").forEach(th=>{const go=()=>{const k=th.dataset.k;if(sk===k)sd=-sd;else{sk=k;sd=1}document.querySelectorAll("th[data-k]").forEach(x=>x.removeAttribute("aria-sort"));th.setAttribute("aria-sort",sd>0?"ascending":"descending");page=1;renderRows()};th.onclick=go;th.onkeydown=e=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();go()}}});
+$("csv").onclick=()=>{const q=v=>{v=String(v);if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};const rows=[["categoria","nome","status","endereco_desarmado"],...filtered().map(i=>[i.cat,i.name,L[i.s],defang(i.url)])];const b=new Blob(["\ufeff"+rows.map(r=>r.map(q).join(",")).join("\r\n")],{type:"text/csv"});const a=document.createElement("a");a.href=URL.createObjectURL(b);a.download="deepdarkcti.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)};
+const root=document.documentElement;try{const s=localStorage.getItem("th");if(s)root.dataset.theme=s}catch(e){}
+$("th").onclick=()=>{const dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme:dark)").matches;const n=dark?"light":"dark";root.dataset.theme=n;try{localStorage.setItem("th",n)}catch(e){}};
+document.addEventListener("keydown",e=>{if(e.key==="/"&&!/INPUT|SELECT/.test(document.activeElement.tagName)){e.preventDefault();$("q").focus()}});
+$("ov").innerHTML=["on","off","seiz","unk"].map(x=>`<i title="${L[x]}: ${fmt(tc[x])}" style="width:${tc[x]/D.items.length*100}%;background:var(--${x})"></i>`).join("");
+const age=(Date.now()-new Date(D.generated))/36e5;if(age>12){$("stale").hidden=false;$("stale").textContent=`Os dados têm ${Math.round(age)} h. Verifique se o workflow Atualizar dados está rodando.`}
 renderCats();renderFeed();renderChanges();renderRows();
 }).catch(()=>{document.body.insertAdjacentHTML("beforeend","<p style=\"padding:24px\">Não foi possível carregar data.json. Rode o workflow Atualizar dados ou abra a página por um servidor (python3 -m http.server).</p>")});
 </script></body></html>
